@@ -1,0 +1,175 @@
+{
+  "entities": {
+    "Dri": {
+      "title": "Direction Régionale des Impôts (DRI)",
+      "description": "Entité territoriale régionale regroupant plusieurs DIW en Algérie.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "name": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "region", "active", "createdAt", "updatedAt"]
+    },
+    "Diw": {
+      "title": "Direction des Impôts de Wilaya (DIW)",
+      "description": "Direction de wilaya rattachée à une DRI.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "name": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "wilayaCode": { "type": "string", "minLength": 2, "maxLength": 4, "pattern": "^[0-9]{2,3}$" },
+        "driId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "wilayaCode", "driId", "driName", "active", "createdAt", "updatedAt"]
+    },
+    "FiscalUnit": {
+      "title": "Structure Fiscale Opérationnelle (CPI, CDI, SVI)",
+      "description": "Structure rattachée à une DIW : CPI, CDI, ou SVI (Recette ou Inspection).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "name": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["CPI", "CDI", "SVI"] },
+        "sviSubType": { "type": "string", "enum": ["NONE", "RECETTE", "INSPECTION"] },
+        "driId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "diwId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "diwName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "type", "sviSubType", "driId", "driName", "diwId", "diwName", "active", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "Profil Utilisateur & Rôle DGI",
+      "description": "Compte utilisateur avec rôle RBAC et périmètre territorial.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 180 },
+        "role": { "type": "string", "enum": ["pending", "agent", "responsable", "dg", "admin"] },
+        "driId": { "type": "string", "maxLength": 64 },
+        "diwId": { "type": "string", "maxLength": 64 },
+        "unitId": { "type": "string", "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "driId", "diwId", "unitId", "active", "createdAt", "updatedAt"]
+    },
+    "FiscalDeclaration": {
+      "title": "Déclaration Statistique Périodique",
+      "description": "Saisie mensuelle par structure (CPI/CDI/SVI) de la population fiscale, télédéclaration et télépaiement (PM/PP, Réel/Forfaitaire).",
+      "type": "object",
+      "properties": {
+        "period": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^20[2-3][0-9]-(0[1-9]|1[0-2])$" },
+        "driId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "diwId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "diwName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "unitId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitName": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "unitType": { "type": "string", "enum": ["CPI", "CDI", "SVI"] },
+        "sviSubType": { "type": "string", "enum": ["NONE", "RECETTE", "INSPECTION"] },
+        "popPmReel": { "type": "integer" },
+        "popPmForfait": { "type": "integer" },
+        "popPpReel": { "type": "integer" },
+        "popPpForfait": { "type": "integer" },
+        "telDeclPmReel": { "type": "integer" },
+        "telDeclPmForfait": { "type": "integer" },
+        "telDeclPpReel": { "type": "integer" },
+        "telDeclPpForfait": { "type": "integer" },
+        "telPaiePmReel": { "type": "integer" },
+        "telPaiePmForfait": { "type": "integer" },
+        "telPaiePpReel": { "type": "integer" },
+        "telPaiePpForfait": { "type": "integer" },
+        "observations": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["brouillon", "soumis", "valide", "rejete"] },
+        "authorUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "validatorUid": { "type": "string", "maxLength": 128 },
+        "validatorName": { "type": "string", "maxLength": 120 },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "period", "driId", "driName", "diwId", "diwName", "unitId", "unitName", "unitType", "sviSubType",
+        "popPmReel", "popPmForfait", "popPpReel", "popPpForfait",
+        "telDeclPmReel", "telDeclPmForfait", "telDeclPpReel", "telDeclPpForfait",
+        "telPaiePmReel", "telPaiePmForfait", "telPaiePpReel", "telPaiePpForfait",
+        "observations", "status", "authorUid", "authorName", "validatorUid", "validatorName", "rejectionReason",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "Journal d'Audit DGI",
+      "description": "Trace immuable des opérations de saisie, validation, rejet et administration.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["CREATE_DECLARATION", "SUBMIT_DECLARATION", "VALIDATE_DECLARATION", "REJECT_DECLARATION", "ADMIN_UPDATE_ROLE", "ADMIN_MANAGE_STRUCTURE", "ADMIN_SEED_DATA"] },
+        "targetType": { "type": "string", "enum": ["declaration", "user", "structure", "system"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "actorUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["agent", "responsable", "dg", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "targetType", "targetId", "summary", "actorUid", "actorName", "actorRole", "createdAt"]
+    },
+    "SystemBootstrap": {
+      "title": "Verrou d'initialisation Administrateur",
+      "description": "Document unique verrouillant la création initiale du premier compte administrateur.",
+      "type": "object",
+      "properties": {
+        "claimedBy": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["claimedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/dris/{driId}": {
+      "schema": { "$ref": "#/entities/Dri" },
+      "description": "Directions Régionales des Impôts (DRI)."
+    },
+    "/diws/{diwId}": {
+      "schema": { "$ref": "#/entities/Diw" },
+      "description": "Directions des Impôts de Wilaya (DIW) rattachées aux DRI."
+    },
+    "/units/{unitId}": {
+      "schema": { "$ref": "#/entities/FiscalUnit" },
+      "description": "Structures opérationnelles : CPI, CDI, SVI (Recette / Inspection)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profils utilisateurs, rôles RBAC et affectations territoriales (PII isolée)."
+    },
+    "/declarations/{declarationId}": {
+      "schema": { "$ref": "#/entities/FiscalDeclaration" },
+      "description": "Déclarations statistiques périodiques par structure et période."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Journal d'audit immuable des actions critiques."
+    },
+    "/system/{docId}": {
+      "schema": { "$ref": "#/entities/SystemBootstrap" },
+      "description": "Verrou immuable de premier démarrage administrateur."
+    }
+  }
+}

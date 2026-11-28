@@ -1,0 +1,8 @@
+{
+  "name": "DGI Algérie — Portail Statistique & Pilotage Fiscal",
+  "description": "Plateforme sécurisée de saisie, validation hiérarchique et pilotage des indicateurs fiscaux (DRI, DIW, CPI, CDI, SVI) pour la Direction Générale des Impôts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

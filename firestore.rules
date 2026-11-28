@@ -1,0 +1,474 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // 1. GLOBAL SAFETY NET (Zero-Trust Default Deny)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // 2. PRIMITIVES & ROLE HELPERS
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isVerified() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'password'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalId(id) {
+      return id is string && id.size() <= 64 && (id == '' || id.matches('^[a-zA-Z0-9_\\-]+$'));
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'nikegsminfo@gmail.com';
+    }
+
+    function bootstrapClaimed() {
+      return exists(/databases/$(database)/documents/system/bootstrap);
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        isBootstrappedAdmin() ||
+        (userDocExists() && userData().active == true && userData().role == 'admin')
+      );
+    }
+
+    function hasRole(roleName) {
+      return isVerified() && userDocExists() && userData().active == true && userData().role == roleName;
+    }
+
+    function isApprovedUser() {
+      return isAdmin() || (
+        isVerified() &&
+        userDocExists() &&
+        userData().active == true &&
+        userData().role in ['agent', 'responsable', 'dg', 'admin']
+      );
+    }
+
+    function isValidMetric(val) {
+      return val is int && val >= 0 && val <= 10000000;
+    }
+
+    // =========================================================================
+    // 3. VALIDATION BLUEPRINTS (Anti-Update-Gap)
+    // =========================================================================
+    function isValidDri(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'region', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'name', 'region', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 24
+        && data.name is string && data.name.size() >= 3 && data.name.size() <= 120
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiw(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'wilayaCode', 'driId', 'driName', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'name', 'wilayaCode', 'driId', 'driName', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 24
+        && data.name is string && data.name.size() >= 3 && data.name.size() <= 120
+        && data.wilayaCode is string && data.wilayaCode.size() >= 2 && data.wilayaCode.size() <= 4 && data.wilayaCode.matches('^[0-9]{2,3}$')
+        && isValidId(data.driId)
+        && data.driName is string && data.driName.size() >= 3 && data.driName.size() <= 120
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUnit(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'type', 'sviSubType', 'driId', 'driName', 'diwId', 'diwName', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'name', 'type', 'sviSubType', 'driId', 'driName', 'diwId', 'diwName', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 32
+        && data.name is string && data.name.size() >= 3 && data.name.size() <= 140
+        && data.type in ['CPI', 'CDI', 'SVI']
+        && (
+          (data.type == 'SVI' && data.sviSubType in ['RECETTE', 'INSPECTION']) ||
+          (data.type in ['CPI', 'CDI'] && data.sviSubType == 'NONE')
+        )
+        && isValidId(data.driId)
+        && data.driName is string && data.driName.size() >= 3 && data.driName.size() <= 120
+        && isValidId(data.diwId)
+        && data.diwName is string && data.diwName.size() >= 3 && data.diwName.size() <= 120
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'driId', 'diwId', 'unitId', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'driId', 'diwId', 'unitId', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 180
+        && data.role in ['pending', 'agent', 'responsable', 'dg', 'admin']
+        && isValidOptionalId(data.driId)
+        && isValidOptionalId(data.diwId)
+        && isValidOptionalId(data.unitId)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeclaration(data) {
+      return data.keys().hasAll([
+        'period', 'driId', 'driName', 'diwId', 'diwName', 'unitId', 'unitName', 'unitType', 'sviSubType',
+        'popPmReel', 'popPmForfait', 'popPpReel', 'popPpForfait',
+        'telDeclPmReel', 'telDeclPmForfait', 'telDeclPpReel', 'telDeclPpForfait',
+        'telPaiePmReel', 'telPaiePmForfait', 'telPaiePpReel', 'telPaiePpForfait',
+        'observations', 'status', 'authorUid', 'authorName', 'validatorUid', 'validatorName', 'rejectionReason',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'period', 'driId', 'driName', 'diwId', 'diwName', 'unitId', 'unitName', 'unitType', 'sviSubType',
+        'popPmReel', 'popPmForfait', 'popPpReel', 'popPpForfait',
+        'telDeclPmReel', 'telDeclPmForfait', 'telDeclPpReel', 'telDeclPpForfait',
+        'telPaiePmReel', 'telPaiePmForfait', 'telPaiePpReel', 'telPaiePpForfait',
+        'observations', 'status', 'authorUid', 'authorName', 'validatorUid', 'validatorName', 'rejectionReason',
+        'createdAt', 'updatedAt'
+      ])
+      && data.period is string && data.period.size() == 7 && data.period.matches('^20[2-3][0-9]-(0[1-9]|1[0-2])$')
+      && isValidId(data.driId)
+      && data.driName is string && data.driName.size() >= 3 && data.driName.size() <= 120
+      && isValidId(data.diwId)
+      && data.diwName is string && data.diwName.size() >= 3 && data.diwName.size() <= 120
+      && isValidId(data.unitId)
+      && data.unitName is string && data.unitName.size() >= 3 && data.unitName.size() <= 140
+      && data.unitType in ['CPI', 'CDI', 'SVI']
+      && (
+        (data.unitType == 'SVI' && data.sviSubType in ['RECETTE', 'INSPECTION']) ||
+        (data.unitType in ['CPI', 'CDI'] && data.sviSubType == 'NONE')
+      )
+      && isValidMetric(data.popPmReel)
+      && isValidMetric(data.popPmForfait)
+      && isValidMetric(data.popPpReel)
+      && isValidMetric(data.popPpForfait)
+      && isValidMetric(data.telDeclPmReel)
+      && isValidMetric(data.telDeclPmForfait)
+      && isValidMetric(data.telDeclPpReel)
+      && isValidMetric(data.telDeclPpForfait)
+      && isValidMetric(data.telPaiePmReel)
+      && isValidMetric(data.telPaiePmForfait)
+      && isValidMetric(data.telPaiePpReel)
+      && isValidMetric(data.telPaiePpForfait)
+      && data.observations is string && data.observations.size() <= 500
+      && data.status in ['brouillon', 'soumis', 'valide', 'rejete']
+      && isValidId(data.authorUid)
+      && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+      && (data.validatorUid == '' || isValidId(data.validatorUid))
+      && data.validatorName is string && data.validatorName.size() <= 120
+      && data.rejectionReason is string && data.rejectionReason.size() <= 500
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['action', 'targetType', 'targetId', 'summary', 'actorUid', 'actorName', 'actorRole', 'createdAt'])
+        && data.keys().hasOnly(['action', 'targetType', 'targetId', 'summary', 'actorUid', 'actorName', 'actorRole', 'createdAt'])
+        && data.action in [
+          'CREATE_DECLARATION', 'SUBMIT_DECLARATION', 'VALIDATE_DECLARATION',
+          'REJECT_DECLARATION', 'ADMIN_UPDATE_ROLE', 'ADMIN_MANAGE_STRUCTURE', 'ADMIN_SEED_DATA'
+        ]
+        && data.targetType in ['declaration', 'user', 'structure', 'system']
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 300
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.actorRole in ['agent', 'responsable', 'dg', 'admin']
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // 4. TERRITORIAL HIERARCHY COLLECTIONS (DRI -> DIW -> UNITS)
+    // =========================================================================
+    match /dris/{driId} {
+      allow get: if isValidId(driId) && isApprovedUser();
+      allow list: if isApprovedUser();
+      allow create: if isValidId(driId)
+        && isAdmin()
+        && isValidDri(incoming())
+        && incoming().id == driId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(driId)
+        && isAdmin()
+        && isValidDri(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(driId) && isAdmin();
+    }
+
+    match /diws/{diwId} {
+      allow get: if isValidId(diwId) && isApprovedUser();
+      allow list: if isApprovedUser();
+      allow create: if isValidId(diwId)
+        && isAdmin()
+        && isValidDiw(incoming())
+        && incoming().id == diwId
+        && exists(/databases/$(database)/documents/dris/$(incoming().driId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(diwId)
+        && isAdmin()
+        && isValidDiw(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && exists(/databases/$(database)/documents/dris/$(incoming().driId))
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(diwId) && isAdmin();
+    }
+
+    match /units/{unitId} {
+      allow get: if isValidId(unitId) && isApprovedUser();
+      allow list: if isApprovedUser();
+      allow create: if isValidId(unitId)
+        && isAdmin()
+        && isValidUnit(incoming())
+        && incoming().id == unitId
+        && exists(/databases/$(database)/documents/dris/$(incoming().driId))
+        && exists(/databases/$(database)/documents/diws/$(incoming().diwId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(unitId)
+        && isAdmin()
+        && isValidUnit(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && exists(/databases/$(database)/documents/dris/$(incoming().driId))
+        && exists(/databases/$(database)/documents/diws/$(incoming().diwId))
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(unitId) && isAdmin();
+    }
+
+    // =========================================================================
+    // 5. USERS & RBAC PROFILES (PII Isolated)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isValidUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().uid == request.auth.uid &&
+            incoming().email == request.auth.token.email &&
+            incoming().driId == '' &&
+            incoming().diwId == '' &&
+            incoming().unitId == '' &&
+            (
+              (isBootstrappedAdmin() && incoming().role == 'admin' && incoming().active == true) ||
+              (!bootstrapClaimed() && existsAfter(/databases/$(database)/documents/system/bootstrap) && incoming().role == 'admin' && incoming().active == true) ||
+              (incoming().role == 'pending' && incoming().active == false)
+            )
+          )
+        );
+
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // =========================================================================
+    // 6. FISCAL DECLARATIONS (Saisie -> Soumission -> Validation/Rejet)
+    // =========================================================================
+    function isAgentScopedToUnit(unitId, diwId) {
+      return hasRole('agent') && (
+        (userData().unitId != '' && userData().unitId == unitId) ||
+        (userData().unitId == '' && userData().diwId != '' && userData().diwId == diwId) ||
+        (userData().unitId == '' && userData().diwId == '' && userData().driId == '')
+      );
+    }
+
+    function isResponsableScopedTo(driId, diwId) {
+      return hasRole('responsable') &&
+        (userData().driId == '' || userData().driId == driId) &&
+        (userData().diwId == '' || userData().diwId == diwId);
+    }
+
+    function isAgentDeclarationEdit() {
+      return hasRole('agent')
+        && existing().status in ['brouillon', 'rejete']
+        && incoming().status in ['brouillon', 'soumis']
+        && (existing().authorUid == request.auth.uid || isAgentScopedToUnit(existing().unitId, existing().diwId))
+        && incoming().validatorUid == ''
+        && incoming().validatorName == ''
+        && incoming().rejectionReason == ''
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'popPmReel', 'popPmForfait', 'popPpReel', 'popPpForfait',
+          'telDeclPmReel', 'telDeclPmForfait', 'telDeclPpReel', 'telDeclPpForfait',
+          'telPaiePmReel', 'telPaiePmForfait', 'telPaiePpReel', 'telPaiePpForfait',
+          'observations', 'status', 'validatorUid', 'validatorName', 'rejectionReason', 'updatedAt'
+        ]);
+    }
+
+    function isResponsableValidationAction() {
+      return isResponsableScopedTo(existing().driId, existing().diwId)
+        && existing().status == 'soumis'
+        && incoming().status in ['valide', 'rejete']
+        && incoming().validatorUid == request.auth.uid
+        && incoming().validatorName.size() >= 1
+        && (
+          (incoming().status == 'valide' && incoming().rejectionReason == '') ||
+          (incoming().status == 'rejete' && incoming().rejectionReason.size() >= 3)
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'validatorUid', 'validatorName', 'rejectionReason', 'updatedAt'
+        ]);
+    }
+
+    match /declarations/{declarationId} {
+      allow get: if isValidId(declarationId) && isVerified() && (
+        isAdmin() ||
+        hasRole('dg') ||
+        isResponsableScopedTo(existing().driId, existing().diwId) ||
+        (hasRole('agent') && (
+          existing().authorUid == request.auth.uid ||
+          (userData().unitId != '' && existing().unitId == userData().unitId) ||
+          (userData().diwId != '' && existing().diwId == userData().diwId)
+        ))
+      );
+
+      allow list: if isVerified() && (
+        isAdmin() ||
+        hasRole('dg') ||
+        (hasRole('responsable') && (
+          (userData().driId == '' || resource.data.driId == userData().driId) &&
+          (userData().diwId == '' || resource.data.diwId == userData().diwId)
+        )) ||
+        (hasRole('agent') && (
+          resource.data.authorUid == request.auth.uid ||
+          (userData().unitId != '' && resource.data.unitId == userData().unitId) ||
+          (userData().diwId != '' && resource.data.diwId == userData().diwId)
+        ))
+      );
+
+      allow create: if isValidId(declarationId)
+        && isVerified()
+        && isValidDeclaration(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/dris/$(incoming().driId))
+        && exists(/databases/$(database)/documents/diws/$(incoming().diwId))
+        && exists(/databases/$(database)/documents/units/$(incoming().unitId))
+        && (
+          isAdmin() ||
+          (
+            isAgentScopedToUnit(incoming().unitId, incoming().diwId)
+            && incoming().authorUid == request.auth.uid
+            && incoming().status in ['brouillon', 'soumis']
+            && incoming().validatorUid == ''
+            && incoming().validatorName == ''
+            && incoming().rejectionReason == ''
+          )
+        );
+
+      allow update: if isValidId(declarationId)
+        && isVerified()
+        && isValidDeclaration(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().authorUid == existing().authorUid
+        && incoming().period == existing().period
+        && incoming().unitId == existing().unitId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status != 'valide' && (
+              isAgentDeclarationEdit() ||
+              isResponsableValidationAction()
+            )
+          )
+        );
+
+      allow delete: if isValidId(declarationId) && isAdmin();
+    }
+
+    // =========================================================================
+    // 7. AUDIT LOGS (Append-Only Immutable Ledger)
+    // =========================================================================
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || hasRole('dg') || (isApprovedUser() && existing().actorUid == request.auth.uid));
+      allow list: if isAdmin() || hasRole('dg') || (isApprovedUser() && resource.data.actorUid == request.auth.uid);
+      allow create: if isValidId(logId)
+        && isApprovedUser()
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // 8. SYSTEM BOOTSTRAP LOCK (One-Time First Admin Claim)
+    // =========================================================================
+    match /system/{docId} {
+      allow get: if isVerified() && docId == 'bootstrap';
+      allow list: if false;
+      allow create: if docId == 'bootstrap'
+        && isVerified()
+        && !bootstrapClaimed()
+        && incoming().keys().hasAll(['claimedBy', 'createdAt'])
+        && incoming().keys().hasOnly(['claimedBy', 'createdAt'])
+        && incoming().claimedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update, delete: if false;
+    }
+  }
+}
